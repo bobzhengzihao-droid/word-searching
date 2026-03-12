@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>单词搜索 - 白板游戏</title>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: system-ui, sans-serif;
+      background: linear-gradient(to bottom right, #f0f4ff, #e6f0ff);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 {
+      margin: 8px 0 6px;
+      color: #1e40af;
+      font-size: 1.9rem;
+    }
+    .timer {
+      font-size: 1.35rem;
+      font-weight: bold;
+      color: #334155;
+      margin: 0 0 12px;
+      background: rgba(255,255,255,0.7);
+      padding: 6px 16px;
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .container {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 1000px;
+    }
+    .grid-wrap {
+      background: white;
+      padding: 12px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+      border: 6px solid #bfdbfe;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(14, 34px);
+      gap: 4px;
+      background: #eff6ff;
+      padding: 8px;
+      border-radius: 12px;
+    }
+    .cell {
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      font-weight: bold;
+      background: white;
+      border-radius: 8px;
+      box-shadow: inset 0 1px 3px #dbeafe;
+      user-select: none;
+      touch-action: manipulation;
+      transition: all 0.12s;
+    }
+    .cell.temp {
+      background: #fef08a !important;
+      transform: scale(1.14);
+      box-shadow: 0 0 14px #fef08a;
+    }
+    .cell.found {
+      background: #86efac !important;
+      color: #166534;
+      animation: pop 0.5s;
+    }
+    @keyframes pop {
+      0% { transform: scale(0.8); }
+      50% { transform: scale(1.3); }
+      100% { transform: scale(1); }
+    }
+    .words {
+      background: white;
+      padding: 20px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+      border: 6px solid #bfdbfe;
+      min-width: 180px;
+    }
+    .words h2 {
+      margin: 0 0 16px;
+      color: #1e40af;
+      text-align: center;
+    }
+    .words ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .words li {
+      padding: 10px 16px;
+      margin: 8px 0;
+      background: #f0f9ff;
+      border-radius: 10px;
+      font-size: 1.15rem;
+      text-align: center;
+    }
+    .words li.done {
+      background: #ecfccb;
+      text-decoration: line-through;
+      color: #166534;
+    }
+    .status {
+      text-align: center;
+      margin-top: 16px;
+      font-weight: bold;
+      color: #15803d;
+    }
+    .win {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      color: white;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+    }
+    .win.show {
+      display: flex;
+    }
+    button {
+      margin-top: 30px;
+      padding: 14px 40px;
+      font-size: 1.2rem;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 999px;
+      box-shadow: 0 6px 16px #60a5fa66;
+      cursor: pointer;
+    }
+    @media (max-width: 760px) {
+      .container { flex-direction: column; align-items: center; }
+      .grid { grid-template-columns: repeat(14, 30px); }
+      .cell { width:30px; height:30px; font-size:1.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>单词搜索</h1>
+<div class="timer" id="timer">00:00</div>
+
+<div class="container">
+  <div class="grid-wrap">
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div class="words">
+    <h2>找单词</h2>
+    <ul id="wordlist"></ul>
+    <div class="status">已找到 <span id="count">0</span> / 9</div>
+  </div>
+</div>
+
+<div id="win" class="win">
+  <h2 style="font-size:3.2rem; margin:0;">🎉 全部完成！</h2>
+  <p style="font-size:1.8rem; margin:20px 0;" id="finalTime"></p>
+  <button onclick="location.reload()">再玩一次</button>
+</div>
+
+<script>
+const words = ["WINTER","SUMMER","FLOWER","BIRD","SHIRT","SKIRT","SURF","TURTLE","NURSE"];
+
+const grid = [
+  ["R","N","M","N","S","R","D","W","L","F","N","I","H","H"],
+  ["T","U","F","R","R","R","U","F","R","D","R","I","M","T"],
+  ["K","R","S","F","R","E","F","U","L","E","R","S","E","U"],
+  ["R","S","I","H","U","R","S","I","R","O","S","N","I","R"],
+  ["T","E","R","K","S","R","T","E","I","U","W","E","N","S"],
+  ["R","D","R","T","S","H","R","U","R","E","E","E","N","B"],
+  ["U","H","K","S","H","I","R","T","I","R","R","U","R","K"],
+  ["T","I","U","R","S","U","F","S","T","N","S","T","N","D"],
+  ["U","R","S","R","R","T","E","R","E","S","W","F","K","U"],
+  ["R","R","W","R","N","E","U","E","K","T","M","I","F","M"],
+  ["T","T","R","E","T","N","I","W","D","U","I","E","M","W"],
+  ["L","R","S","U","M","M","E","R","L","S","N","B","R","B"],
+  ["E","R","I","R","R","T","I","I","D","T","R","R","R","L"],
+  ["R","R","L","R","S","B","U","E","I","D","R","S","W","T"]
+];
+
+let found = new Set();
+let dragging = false;
+let startCell = null;
+let audioCtx = null;
+let timerInterval = null;
+let seconds = 0;
+
+function $(sel) { return document.querySelector(sel); }
+function $all(sel) { return document.querySelectorAll(sel); }
+
+function startTimer() {
+  if (timerInterval) return;
+  seconds = 0;
+  $('#timer').textContent = '00:00';
+  timerInterval = setInterval(() => {
+    seconds++;
+    const min = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const sec = String(seconds % 60).padStart(2, '0');
+    $('#timer').textContent = `${min}:${sec}`;
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+}
+
+function formatTime() {
+  const min = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const sec = String(seconds % 60).padStart(2, '0');
+  return `${min}:${sec}`;
+}
+
+function createGrid() {
+  const g = $('#grid');
+  g.innerHTML = '';
+  grid.forEach((row,r) => {
+    row.forEach((ch,c) => {
+      const div = document.createElement('div');
+      div.className = 'cell';
+      div.textContent = ch;
+      div.dataset.r = r;
+      div.dataset.c = c;
+      g.appendChild(div);
+    });
+  });
+}
+
+function createWords() {
+  const ul = $('#wordlist');
+  ul.innerHTML = '';
+  words.forEach(w => {
+    const li = document.createElement('li');
+    li.textContent = w;
+    li.dataset.word = w;
+    ul.appendChild(li);
+  });
+}
+
+function playSound(isSuccess) {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if (isSuccess) {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(700, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(1000, audioCtx.currentTime + 0.07);
+    osc.frequency.linearRampToValueAtTime(1300, audioCtx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.45, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.38);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.38);
+  } else {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(280, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.22);
+    gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.28);
+  }
+}
+
+function getCells(r1, c1, r2, c2) {
+  const dr = r2 - r1;
+  const dc = c2 - c1;
+  const steps = Math.max(Math.abs(dr), Math.abs(dc));
+  if (steps < 2) return [];
+
+  if (dr !== 0 && dc !== 0 && Math.abs(dr) !== Math.abs(dc)) return [];
+
+  const sr = Math.sign(dr);
+  const sc = Math.sign(dc);
+  const cells = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const r = r1 + i * sr;
+    const c = c1 + i * sc;
+    if (r < 0 || r >= 14 || c < 0 || c >= 14) return [];
+    const el = $(`.cell[data-r="${r}"][data-c="${c}"]`);
+    if (el) cells.push(el);
+  }
+  return cells;
+}
+
+function getWordFromCells(cells) {
+  if (cells.length < 3) return null;
+  const forward = cells.map(el => el.textContent).join('');
+  const reverse = forward.split('').reverse().join('');
+  return words.find(w => w === forward || w === reverse) || null;
+}
+
+function highlight(cells, className = 'temp') {
+  $all('.temp').forEach(el => el.classList.remove('temp'));
+  cells.forEach(el => el?.classList.add(className));
+}
+
+function tryMatch(cells) {
+  if (cells.length < 3) return false;
+  const word = getWordFromCells(cells);
+  if (word && !found.has(word)) {
+    found.add(word);
+    cells.forEach(el => el.classList.add('found'));
+    const li = $(`li[data-word="${word}"]`);
+    if (li) li.classList.add('done');
+    playSound(true);
+    confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+    $('#count').textContent = found.size;
+
+    if (found.size === words.length) {
+      stopTimer();
+      $('#finalTime').textContent = `用时 ${formatTime()}`;
+      setTimeout(() => $('#win').classList.add('show'), 500);
+    }
+    return true;
+  } else if (cells.length >= 4) {
+    playSound(false);
+  }
+  return false;
+}
+
+// 事件处理
+function startDrag(e) {
+  e.preventDefault();
+  if (!timerInterval) startTimer(); // 第一次滑动开始计时
+  dragging = true;
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+  startCell = cell;
+  highlight([cell]);
+}
+
+function moveDrag(e) {
+  if (!dragging || !startCell) return;
+  e.preventDefault();
+  const pt = e.touches ? e.touches[0] : e;
+  const el = document.elementFromPoint(pt.clientX, pt.clientY);
+  const cell = el?.closest('.cell');
+  if (!cell) return;
+  const line = getCells(
+    +startCell.dataset.r, +startCell.dataset.c,
+    +cell.dataset.r, +cell.dataset.c
+  );
+  if (line.length > 1) highlight(line);
+}
+
+function endDrag(e) {
+  if (!dragging || !startCell) return;
+  dragging = false;
+
+  const pt = e.changedTouches ? e.changedTouches[0] : e;
+  const el = document.elementFromPoint(pt.clientX, pt.clientY);
+  const endCell = el?.closest('.cell');
+
+  if (endCell && endCell !== startCell) {
+    const line = getCells(
+      +startCell.dataset.r, +startCell.dataset.c,
+      +endCell.dataset.r, +endCell.dataset.c
+    );
+    tryMatch(line);
+  }
+
+  $all('.temp').forEach(el => el.classList.remove('temp'));
+  startCell = null;
+}
+
+$('#grid').addEventListener('mousedown', startDrag);
+$('#grid').addEventListener('touchstart', startDrag, {passive: false});
+
+document.addEventListener('mousemove', moveDrag);
+document.addEventListener('touchmove', moveDrag, {passive: false});
+
+document.addEventListener('mouseup', endDrag);
+document.addEventListener('touchend', endDrag);
+document.addEventListener('touchcancel', endDrag);
+
+document.body.addEventListener('touchmove', e => {
+  if (dragging) e.preventDefault();
+}, {passive: false});
+
+// 初始化
+createGrid();
+createWords();
+</script>
+</body>
+</html>
